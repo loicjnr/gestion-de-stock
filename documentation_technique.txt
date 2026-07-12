@@ -1,0 +1,92 @@
+=====================================================
+UP-STOCK - DOCUMENTATION TECHNIQUE ET GUIDE DE CODE
+=====================================================
+
+Ce document explique la structure et le fonctionnement interne du projet UP-STOCK.
+Il est destiné aux développeurs souhaitant comprendre ou modifier le code.
+
+1. ARCHITECTURE GÉNÉRALE
+------------------------
+Le projet suit une architecture PHP procédurale structurée :
+- /includes : Le "cœur" (Configuration, Connexion DB, Fonctions globales).
+- / (racine) : Les pages du site (login.php, utilisateurs.php, etc.).
+- /assets : Fichiers CSS, JS et images.
+
+2. CONFIGURATION ET BASE DE DONNÉES (Le socle)
+----------------------------------------------
+Le fichier 'includes/config.php' centralise toutes les constantes (DB_HOST, BASE_URL).
+Il initialise également la session avec 'session_start()'.
+
+La connexion à la base de données ('includes/database.php') utilise le pattern "Singleton".
+Pourquoi ? Pour s'assurer qu'une seule et unique connexion à la base de données est ouverte 
+pendant l'exécution d'un script, ce qui économise les ressources du serveur.
+Code clé : 'Database::getInstance()->getConnection()'.
+
+3. LE SYSTÈME D'AUTHENTIFICATION (Login)
+----------------------------------------
+Comment ça marche ?
+1. Dans 'login.php', l'utilisateur saisit ses identifiants.
+2. On appelle la fonction 'login($login, $password)' dans 'functions.php'.
+3. Le code récupère l'utilisateur par son login :
+   "SELECT * FROM utilisateur WHERE login = ? AND statut = 1"
+4. Vérification du mot de passe : On utilise 'password_verify($password, $user['password'])'. 
+   Note : Les mots de passe sont hashés en BCRYPT (plus sécurisé que MD5).
+5. Si c'est bon, on stocke les infos en SESSION ($_SESSION['user_id'], etc.).
+
+4. SÉCURITÉ ET RÔLES
+--------------------
+La sécurité repose sur deux fonctions dans 'functions.php' :
+- 'requireLogin()' : Redirige vers login.php si la session est vide.
+- 'requireRole($role)' : Vérifie si $_SESSION['user_role'] correspond au niveau requis.
+
+Exemple : Sur 'utilisateurs.php', on trouve 'requireRole('administrateur')'. 
+Si un magasinier tente d'y accéder, il est expulsé vers l'accueil.
+
+5. GESTION DU STOCK (La logique métier)
+---------------------------------------
+C'est la partie la plus critique. Pour garantir l'intégrité des données, nous utilisons 
+des TRANSACTIONS SQL dans la fonction 'updateStock()'.
+
+Étapes du code :
+1. $db->beginTransaction() : On commence l'opération.
+2. On lit le stock actuel.
+3. On calcule le nouveau stock (Entrée = +, Sortie = -).
+4. On vérifie que le stock ne devient pas négatif pour une sortie.
+5. UPDATE produit : Mise à jour de la table.
+6. INSERT INTO historique_stock : On garde une trace de qui a fait quoi et quand.
+7. $db->commit() : Si tout a fonctionné, on valide tout d'un coup.
+
+6. LE MODULE "BONS DE COMMANDE" (Complexité)
+--------------------------------------------
+Le fichier 'bons_commande.php' gère une relation Parent-Enfant (Un bon -> plusieurs produits).
+Lors de la création d'un bon :
+1. On crée l'entrée dans 'bon_commande' pour obtenir l'ID du bon.
+2. On boucle sur le tableau des produits envoyés par le formulaire :
+   foreach ($produits_bc as $index => $id_produit) { ... }
+3. On insère chaque ligne dans 'ligne_bc' liée à l'ID du bon.
+
+7. FONCTIONS CRUD GÉNÉRIQUES
+----------------------------
+Pour éviter de réécrire les mêmes requêtes, nous avons :
+- 'getAll($table)' : Récupère tout d'une table avec une liste blanche ('allowedTables') 
+  pour éviter les injections SQL sur les noms de tables.
+- 'getById($table, $id)' : Récupère une ligne précise.
+- 'deleteById($table, $id)' : Supprime une ligne.
+
+8. INTERFACE (UI/UX)
+--------------------
+Le projet utilise Bootstrap 5.
+- 'includes/header.php' : Contient la barre de navigation et les menus.
+- 'includes/footer.php' : Ferme les balises et contient le JavaScript.
+Cela permet de modifier le menu une seule fois pour que le changement s'applique à tout le site.
+
+9. CONSEILS POUR L'ÉVOLUTION
+----------------------------
+- Pour ajouter une table : Modifiez 'database.sql', puis ajoutez le nom de la table 
+  dans les tableaux '$allowedTables' de 'functions.php'.
+- Pour ajouter un rôle : Modifiez l'ENUM dans la base de données et les conditions 
+  dans 'requireRole()'.
+
+=====================================================
+UP-STOCK - Codez avec rigueur, gérez avec précision.
+=====================================================
